@@ -1,0 +1,19 @@
+# Godot source (cloned during build)
+godot/
+
+# Build outputs
+bin/
+*.wasm
+*.wasc
+
+# Emscripten cache
+.emscripten_cache/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+*.swp
+*.swo
+*~
