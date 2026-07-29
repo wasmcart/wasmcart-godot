@@ -1,0 +1,16 @@
+#!/usr/bin/env python
+from misc.utility.scons_hints import *
+
+Import("env")
+
+wasmcart_files = [
+    "os_wasmcart.cpp",
+    "display_server_wasmcart.cpp",
+    "audio_driver_wasmcart.cpp",
+    "wasmcart_main.cpp",
+    "wasm_memfs.c",
+]
+
+# Build the wasmcart platform sources
+build_targets = ["#bin/godot${PROGSUFFIX}.wasm"]
+build = env.Program(build_targets, wasmcart_files)

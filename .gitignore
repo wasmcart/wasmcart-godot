@@ -1,10 +1,17 @@
-# Godot source (cloned during build)
+# Vendored upstream Godot, fetched by build.sh. The port itself lives in
+# platform/ and patches/ so a clean clone can rebuild without it.
 godot/
 
 # Build outputs
 bin/
 *.wasm
 *.wasc
+
+# Python
+__pycache__/
+*.py[cod]
+*.o
+*.a
 
 # Emscripten cache
 .emscripten_cache/
