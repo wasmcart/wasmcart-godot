@@ -92,12 +92,15 @@ platform directory, the same way Godot's own platform ports are.
 ## ABI
 
 The runtime exports `wc_get_info`, `wc_init` and `wc_render`, and reports
-**ABI v3** with `gpu_api = 1`. The `.pck` is loaded through `wc_load_asset`
+**ABI v4** with `gpu_api = 1`. The `.pck` is loaded through `wc_load_asset`
 and mounted at `/game.pck` in an in-memory filesystem, so the engine's
 resource loader works unchanged without any host filesystem access.
 
 Input is gamepad-first, as wasmcart carts should be: Godot's `Input` reads
-the host's pad state directly. Pointer and keyboard remain opt-out.
+the host's pad state directly. The v4 pad is 20 bytes: a `u32` button mask
+(bits 14-20 map to Godot's `GUIDE`, `MISC1`, `PADDLE1`-`PADDLE4` and
+`TOUCHPAD`) and six `i16` axes, with the triggers in 0..32767 and normalized
+to 0..1 for `JoyAxis::TRIGGER_LEFT/RIGHT`. Pointer and keyboard remain opt-out.
 
 ## License
 

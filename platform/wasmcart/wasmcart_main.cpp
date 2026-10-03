@@ -19,20 +19,29 @@
 
 // ===== wasmcart ABI structures =====
 
-#define WC_ABI_VERSION 3
+#define WC_ABI_VERSION 4
 #define WC_FLAG_AUDIO_F32 (1 << 0)
 
+// ABI v4 pad, 20 bytes. This declaration and WCPad in
+// display_server_wasmcart.h describe the SAME memory: wc_pads_ptr below
+// reinterpret-casts this array to WCPad*, so the two layouts must change
+// together or the display server reads the host's bytes at wrong offsets.
+// Both carry a size assertion so a divergence fails the build instead of
+// producing a pad array that silently drifts after element 0.
 typedef struct {
-	uint16_t buttons;
+	uint32_t buttons;
 	int16_t left_x;
 	int16_t left_y;
 	int16_t right_x;
 	int16_t right_y;
-	uint8_t left_trigger;
-	uint8_t right_trigger;
+	int16_t left_trigger; // 0..32767, never negative
+	int16_t right_trigger; // 0..32767, never negative
 	uint8_t connected;
 	uint8_t _pad[3];
 } wc_pad_t;
+
+static_assert(sizeof(wc_pad_t) == 20, "wc_pad_t must be exactly 20 bytes (ABI v4)");
+static_assert(sizeof(wc_pad_t) == sizeof(WCPad), "wc_pad_t and WCPad must stay the same size");
 
 typedef struct {
 	double time_ms;
@@ -68,7 +77,14 @@ typedef struct {
 	uint32_t pointer_ptr; // -> wc_pointer_t[10], 0 = unused
 	uint32_t keys_ptr; // -> uint8_t[32] key bitmask, 0 = unused
 	uint32_t gpu_api; // 0 = 2D framebuffer, 1 = GLES3/WebGL2
+	// ABI v3.1: -> wc_wheel_t, 0 = unused. The host reads index 17 whatever
+	// the cart is, so without this field it reads whichever static follows
+	// `info` as a wheel pointer. Zero-initialized and never set: Godot does
+	// not ask for pointer input, so the wheel is not wired up.
+	uint32_t wheel_ptr;
 } wc_info_t;
+
+static_assert(sizeof(wc_info_t) == 72, "wc_info_t must be 72 bytes (18 u32 fields)");
 
 // ===== Static buffers =====
 
@@ -134,6 +150,7 @@ extern "C" wc_info_t *wc_get_info(void) {
 	info.pointer_ptr = 0;
 	info.keys_ptr = 0;
 	info.gpu_api = 1;
+	info.wheel_ptr = 0;
 	info.input_ptr = (uint32_t)(uintptr_t)pads;
 	info.save_ptr = (uint32_t)(uintptr_t)save_data;
 	info.save_size = sizeof(save_data);

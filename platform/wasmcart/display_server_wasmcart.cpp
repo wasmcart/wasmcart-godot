@@ -14,7 +14,11 @@
 #include "drivers/gles3/rasterizer_gles3.h"
 #endif
 
-// wasmcart button bit positions (matching wasmcart ABI)
+// wasmcart button bit positions. These MUST match wasmcart.h, and the set
+// below did not: it had SELECT and START transposed and placed L3/R3 at bits
+// 8-9, which pushed the whole d-pad up by two. The result was that pressing
+// START reported BACK, and D-pad up reported a left-stick click. Bits 0-13
+// are fixed by ABI v1 and unchanged in v4; 14-20 are the v4 additions.
 enum WCButton {
 	WC_BTN_A = 0,
 	WC_BTN_B = 1,
@@ -22,36 +26,48 @@ enum WCButton {
 	WC_BTN_Y = 3,
 	WC_BTN_L = 4,
 	WC_BTN_R = 5,
-	WC_BTN_SELECT = 6,
-	WC_BTN_START = 7,
-	WC_BTN_L3 = 8,
-	WC_BTN_R3 = 9,
-	WC_BTN_UP = 10,
-	WC_BTN_DOWN = 11,
-	WC_BTN_LEFT = 12,
-	WC_BTN_RIGHT = 13,
-	WC_BTN_HOME = 14,
-	WC_BTN_MISC = 15,
+	WC_BTN_START = 6,
+	WC_BTN_SELECT = 7,
+	WC_BTN_UP = 8,
+	WC_BTN_DOWN = 9,
+	WC_BTN_LEFT = 10,
+	WC_BTN_RIGHT = 11,
+	WC_BTN_L3 = 12,
+	WC_BTN_R3 = 13,
+	// ABI v4 additions, completing SDL2's controller button set.
+	WC_BTN_GUIDE = 14,
+	WC_BTN_MISC1 = 15,
+	WC_BTN_PADDLE1 = 16,
+	WC_BTN_PADDLE2 = 17,
+	WC_BTN_PADDLE3 = 18,
+	WC_BTN_PADDLE4 = 19,
+	WC_BTN_TOUCHPAD = 20,
+	WC_BTN_COUNT = 21, // bits 21-31 are reserved; never dispatch them
 };
 
-// Map wasmcart buttons to Godot JoyButton
-static const JoyButton wc_to_godot_button[] = {
-	JoyButton::A,            // WC_BTN_A
-	JoyButton::B,            // WC_BTN_B
-	JoyButton::X,            // WC_BTN_X
-	JoyButton::Y,            // WC_BTN_Y
-	JoyButton::LEFT_SHOULDER,  // WC_BTN_L
+// Map wasmcart buttons to Godot JoyButton, indexed by bit position.
+static const JoyButton wc_to_godot_button[WC_BTN_COUNT] = {
+	JoyButton::A, // WC_BTN_A
+	JoyButton::B, // WC_BTN_B
+	JoyButton::X, // WC_BTN_X
+	JoyButton::Y, // WC_BTN_Y
+	JoyButton::LEFT_SHOULDER, // WC_BTN_L
 	JoyButton::RIGHT_SHOULDER, // WC_BTN_R
-	JoyButton::BACK,         // WC_BTN_SELECT
-	JoyButton::START,        // WC_BTN_START
-	JoyButton::LEFT_STICK,   // WC_BTN_L3
-	JoyButton::RIGHT_STICK,  // WC_BTN_R3
-	JoyButton::DPAD_UP,      // WC_BTN_UP
-	JoyButton::DPAD_DOWN,    // WC_BTN_DOWN
-	JoyButton::DPAD_LEFT,    // WC_BTN_LEFT
-	JoyButton::DPAD_RIGHT,   // WC_BTN_RIGHT
-	JoyButton::GUIDE,        // WC_BTN_HOME
-	JoyButton::MISC1,        // WC_BTN_MISC
+	JoyButton::START, // WC_BTN_START
+	JoyButton::BACK, // WC_BTN_SELECT
+	JoyButton::DPAD_UP, // WC_BTN_UP
+	JoyButton::DPAD_DOWN, // WC_BTN_DOWN
+	JoyButton::DPAD_LEFT, // WC_BTN_LEFT
+	JoyButton::DPAD_RIGHT, // WC_BTN_RIGHT
+	JoyButton::LEFT_STICK, // WC_BTN_L3
+	JoyButton::RIGHT_STICK, // WC_BTN_R3
+	JoyButton::GUIDE, // WC_BTN_GUIDE
+	JoyButton::MISC1, // WC_BTN_MISC1
+	JoyButton::PADDLE1, // WC_BTN_PADDLE1
+	JoyButton::PADDLE2, // WC_BTN_PADDLE2
+	JoyButton::PADDLE3, // WC_BTN_PADDLE3
+	JoyButton::PADDLE4, // WC_BTN_PADDLE4
+	JoyButton::TOUCHPAD, // WC_BTN_TOUCHPAD
 };
 
 // Registration
@@ -219,11 +235,13 @@ void DisplayServerWasmcart::process_joypads() {
 			continue;
 		}
 
-		// Button changes
-		uint16_t changed = pad.buttons ^ prev.buttons;
-		for (int btn = 0; btn < 16; btn++) {
-			if (changed & (1 << btn)) {
-				input->joy_button(joy, wc_to_godot_button[btn], !!(pad.buttons & (1 << btn)));
+		// Button changes. `changed` must be 32-bit: buttons is a u32 in ABI v4
+		// and a 16-bit local would truncate bits 16-20 (the paddles and the
+		// touchpad click) to zero, so those presses would never dispatch.
+		uint32_t changed = pad.buttons ^ prev.buttons;
+		for (int btn = 0; btn < WC_BTN_COUNT; btn++) {
+			if (changed & (1u << btn)) {
+				input->joy_button(joy, wc_to_godot_button[btn], !!(pad.buttons & (1u << btn)));
 			}
 		}
 
@@ -242,9 +260,12 @@ void DisplayServerWasmcart::process_joypads() {
 		input->joy_axis(joy, JoyAxis::RIGHT_X, rx);
 		input->joy_axis(joy, JoyAxis::RIGHT_Y, ry);
 
-		// Triggers — deadzone prevents noise/drift from triggering actions
-		float lt = pad.left_trigger / 255.0f;
-		float rt = pad.right_trigger / 255.0f;
+		// Triggers — deadzone prevents noise/drift from triggering actions.
+		// ABI v4 triggers are int16 0..32767, not a 0..255 byte: dividing by
+		// 255 here would saturate at the slightest press and report 128.0
+		// instead of 1.0 at full travel.
+		float lt = pad.left_trigger / (float)WC_TRIGGER_MAX;
+		float rt = pad.right_trigger / (float)WC_TRIGGER_MAX;
 		const float TRIGGER_DEADZONE = 0.2f;
 		if (lt < TRIGGER_DEADZONE) lt = 0.0f;
 		if (rt < TRIGGER_DEADZONE) rt = 0.0f;

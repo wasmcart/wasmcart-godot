@@ -11,18 +11,30 @@
 
 #include <stdint.h>
 
-// wasmcart pad structure — must match wasmcart ABI exactly
+// wasmcart pad structure — must match wasmcart ABI exactly (v4, 20 bytes).
+//
+// EVERY ANALOG AXIS IS int16: sticks -32768..32767, triggers 0..32767. The
+// triggers were uint8 through ABI v3, and `connected` sat at offset 12 rather
+// than 16, so reading a v4 host's pad array with the old layout misreads both
+// triggers AND lands every pad after the first on the wrong offset.
+//
+// The static assert is the point: the host writes this array by offset, so a
+// comment claiming a size proves nothing while an assertion does.
+#define WC_TRIGGER_MAX 32767
+
 struct WCPad {
-	uint16_t buttons;
+	uint32_t buttons;
 	int16_t left_x;
 	int16_t left_y;
 	int16_t right_x;
 	int16_t right_y;
-	uint8_t left_trigger;
-	uint8_t right_trigger;
+	int16_t left_trigger; // 0..WC_TRIGGER_MAX, never negative
+	int16_t right_trigger; // 0..WC_TRIGGER_MAX, never negative
 	uint8_t connected;
 	uint8_t _pad[3];
 };
+
+static_assert(sizeof(WCPad) == 20, "WCPad must be exactly 20 bytes (wasmcart ABI v4)");
 
 // Shared with wasmcart_main.cpp
 extern WCPad *wc_pads_ptr;
