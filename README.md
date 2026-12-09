@@ -45,12 +45,25 @@ no Emscripten, no C++ toolchain, no engine build. The runtime is prebuilt.
    has no path to.
 2. Export a `.pck` (or use `make_pck.mjs` from the examples repo, which
    builds one straight from a project directory with no editor involved).
-3. Pack it:
+3. Make the cart's art in an `art/` directory beside the project: an
+   `icon.png` (square, 512 x 512), a `cover.png` (portrait 2:3, 600 x 900 or
+   more, with the game's name on it) and three to six `screenshot-N.png` of
+   real play. A cart carries its own pictures, and without them it is a blank
+   tile in every launcher. Sizes and the rest of the set are in wasmcart's
+   [art guide](https://github.com/wasmcart/wasmcart/blob/main/docs/art.md).
+4. Pack it, with the art and the words a launcher shows, then check it:
 
 ```bash
-npx wasmcart pack --wasm godot.wasm --assets assets \
-  --name my-game --width 1280 --height 720 -o my-game.wasc
+npx wasmcart pack --wasm godot.wasm --assets assets --art art/ \
+  --name my-game --title "My Game" --description "What the game is, in a sentence." \
+  --author "Your Name" --width 1280 --height 720 -o my-game.wasc
+npx wasmcart check my-game.wasc     # lists what the cart still lacks
 ```
+
+`assets` holds the one file `game.pck`. Take the screenshots from the cart
+itself (`npx wasmcart my-game.wasc --frames 600 --shot art/screenshot-1.png`)
+and pack again. [AGENTS.md](AGENTS.md) is the whole loop as a checklist, for
+an agent making a cart: copy it into your game's project.
 
 Declare `--width`/`--height` to match your project's viewport size. A host
 sizes its window and GL context *before* the cart runs, so without the
