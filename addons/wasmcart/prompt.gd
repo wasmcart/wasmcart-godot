@@ -16,14 +16,21 @@ class Face extends Control:
 	var button := -1
 	const POSITIONS := [Vector2.DOWN, Vector2.RIGHT, Vector2.LEFT, Vector2.UP]
 
+	# Port of pen_of and draw_face in Cartwheel Engine src/ui/prompt.c
+	# (MIT, Copyright (c) 2026 Luis Montes). Use the normal blended pen.
 	func _draw() -> void:
-		var unit := minf(size.x, size.y) / 32.0
+		var side := minf(size.x, size.y)
+		var center := size * 0.5
+		var fill := get_theme_color("font_color", "Label")
+		var stroke := maxf(side * 0.075, 1.25)
+		var radius := side * 0.115
+		draw_circle(center, side * 0.5, Color(0.03, 0.03, 0.06, 0.82 * fill.a), true, -1, true)
 		for i in 4:
-			var point: Vector2 = size / 2 + POSITIONS[i] * 10 * unit
+			var point: Vector2 = center + POSITIONS[i] * (side * 0.29)
 			if i == button:
-				draw_circle(point, 5 * unit, get_theme_color("font_color", "Label"), true, -1, true)
+				draw_circle(point, radius + stroke * 0.5, fill, true, -1, true)
 			else:
-				draw_circle(point, 3.5 * unit, Color(1, 1, 1, 0.55), false, 1.5 * unit, true)
+				draw_circle(point, radius, fill, false, stroke, true)
 
 func _ready() -> void:
 	_face.custom_minimum_size = Vector2(32, 32)

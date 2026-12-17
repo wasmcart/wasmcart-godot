@@ -95,7 +95,9 @@ component to read the held action and display it. Godot's raw `Input`
 continues to read the original pad mapping. The component uses the first
 matching face binding at setup. Set the player and action before adding it.
 
-The four dots show the physical button position. The helper uses a host
+The four dots show the physical button position. This is a GDScript port of
+[Cartwheel Engine’s face-button drawing code](https://github.com/monteslu/cartwheel-engine/blob/b5589f421a57b1d5cbd1b37cf117ba589f48ba56/src/ui/prompt.c#L547-L558).
+Godot draws the circles directly, with no Cartwheel dependency. The helper uses a host
 label for a key or another control, hides unbound prompts and falls back
 to the Input Map position when the host has no answer or in the stock
 editor. It refreshes on host input revision changes. See
