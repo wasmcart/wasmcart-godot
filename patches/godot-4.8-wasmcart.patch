@@ -1,0 +1,145 @@
+diff --git a/drivers/gles3/shader_gles3.cpp b/drivers/gles3/shader_gles3.cpp
+index 968cd15..c7893dd 100644
+--- a/drivers/gles3/shader_gles3.cpp
++++ b/drivers/gles3/shader_gles3.cpp
+@@ -552,13 +552,13 @@ String ShaderGLES3::_version_get_sha1(Version *p_version) const {
+ 	return hash_build.as_string().sha1_text();
+ }
+ 
+-#ifndef WEB_ENABLED // not supported in webgl
++#if !defined(WEB_ENABLED) && !defined(WASMCART_ENABLED)
+ static const char *shader_file_header = "GLSC";
+ static const uint32_t cache_file_version = 3;
+ #endif
+ 
+ bool ShaderGLES3::_load_from_cache(Version *p_version) {
+-#ifdef WEB_ENABLED // not supported in webgl
++#if defined(WEB_ENABLED) || defined(WASMCART_ENABLED) // not supported in webgl or wasmcart (read-only memfs)
+ 	return false;
+ #else
+ #if !defined(ANDROID_ENABLED) && !defined(IOS_ENABLED)
+@@ -644,7 +644,7 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
+ }
+ 
+ void ShaderGLES3::_save_to_cache(Version *p_version) {
+-#ifdef WEB_ENABLED // not supported in webgl
++#if defined(WEB_ENABLED) || defined(WASMCART_ENABLED) // not supported in webgl or wasmcart (read-only memfs)
+ 	return;
+ #else
+ 	ERR_FAIL_COND(!shader_cache_dir_valid);
+diff --git a/drivers/gles3/storage/texture_storage.cpp b/drivers/gles3/storage/texture_storage.cpp
+index 3cda29d..030e072 100644
+--- a/drivers/gles3/storage/texture_storage.cpp
++++ b/drivers/gles3/storage/texture_storage.cpp
+@@ -738,6 +738,23 @@ Ref<Image> TextureStorage::_get_gl_image_and_format(const Ref<Image> &p_image, I
+ 	r_compressed = false;
+ 	r_real_format = p_format;
+ 
++#ifdef WASMCART_ENABLED
++	// WebGL2 hosts expose legacy luminance textures as R/RG without
++	// swizzles. Expand a copy so glyph coverage reaches the alpha channel
++	// while the text server keeps its original two-byte atlas.
++	if (p_format == Image::FORMAT_L8 || p_format == Image::FORMAT_LA8) {
++		r_real_format = Image::FORMAT_RGBA8;
++		r_gl_internal_format = GL_RGBA8;
++		r_gl_format = GL_RGBA;
++		r_gl_type = GL_UNSIGNED_BYTE;
++		if (image.is_valid()) {
++			image = image->duplicate();
++			image->convert(r_real_format);
++		}
++		return image;
++	}
++#endif
++
+ 	if (!Image::is_format_compressed(p_format)) {
+ 		Error err = _get_gl_uncompressed_format(p_image, p_format, r_real_format, r_gl_format, r_gl_internal_format, r_gl_type);
+ 		ERR_FAIL_COND_V_MSG(err != OK, Ref<Image>(), vformat("The image format %d is not supported by the Compatibility renderer.", p_format));
+@@ -2212,7 +2229,7 @@ void TextureStorage::_texture_set_3d_data(RID p_texture, const Vector<Ref<Image>
+ }
+ 
+ void TextureStorage::_texture_set_swizzle(GLES3::Texture *p_texture, Image::Format p_real_format) {
+-#ifndef WEB_ENABLED
++#if !defined(WEB_ENABLED) && !defined(WASMCART_ENABLED)
+ 	switch (p_texture->format) {
+ 		case Image::FORMAT_L8: {
+ 			if (RasterizerUtilGLES3::is_gles_over_gl()) {
+@@ -3288,9 +3305,16 @@ void TextureStorage::_update_render_target_color(RenderTarget *rt) {
+ 		rt->color_format_size = 4;
+ 		rt->image_format = Image::FORMAT_RGBA8;
+ 	} else {
++#ifdef WASMCART_ENABLED
++		// GL_RGB10_A2 may not be fully supported on all EGL pbuffer configs.
++		rt->color_internal_format = GL_RGBA8;
++		rt->color_format = GL_RGBA;
++		rt->color_type = GL_UNSIGNED_BYTE;
++#else
+ 		rt->color_internal_format = GL_RGB10_A2;
+ 		rt->color_format = GL_RGBA;
+ 		rt->color_type = GL_UNSIGNED_INT_2_10_10_10_REV;
++#endif
+ 		rt->color_format_size = 4;
+ 		rt->image_format = Image::FORMAT_RGBA8;
+ 	}
+diff --git a/drivers/unix/file_access_unix.cpp b/drivers/unix/file_access_unix.cpp
+index 58cbd2f..9690667 100644
+--- a/drivers/unix/file_access_unix.cpp
++++ b/drivers/unix/file_access_unix.cpp
+@@ -37,7 +37,7 @@
+ #include <fcntl.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
+-#if !defined(__FreeBSD__) && !defined(__OpenBSD__) && !defined(__NetBSD__) && !defined(WEB_ENABLED)
++#if !defined(__FreeBSD__) && !defined(__OpenBSD__) && !defined(__NetBSD__) && !defined(WEB_ENABLED) && !defined(WASMCART_ENABLED)
+ #include <sys/xattr.h>
+ #endif
+ #include <unistd.h>
+@@ -509,7 +509,7 @@ PackedByteArray FileAccessUnix::_get_extended_attribute(const String &p_file, co
+ 	ERR_FAIL_COND_V(p_attribute_name.is_empty(), PackedByteArray());
+ 
+ 	PackedByteArray data;
+-#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WEB_ENABLED)
++#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WEB_ENABLED) || defined(WASMCART_ENABLED)
+ 	// Not supported.
+ #elif defined(__APPLE__)
+ 	String file = fix_path(p_file);
+@@ -540,7 +540,7 @@ PackedByteArray FileAccessUnix::_get_extended_attribute(const String &p_file, co
+ Error FileAccessUnix::_set_extended_attribute(const String &p_file, const String &p_attribute_name, const PackedByteArray &p_data) {
+ 	ERR_FAIL_COND_V(p_attribute_name.is_empty(), FAILED);
+ 
+-#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WEB_ENABLED)
++#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WEB_ENABLED) || defined(WASMCART_ENABLED)
+ 	// Not supported.
+ #elif defined(__APPLE__)
+ 	String file = fix_path(p_file);
+@@ -561,7 +561,7 @@ Error FileAccessUnix::_set_extended_attribute(const String &p_file, const String
+ Error FileAccessUnix::_remove_extended_attribute(const String &p_file, const String &p_attribute_name) {
+ 	ERR_FAIL_COND_V(p_attribute_name.is_empty(), FAILED);
+ 
+-#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WEB_ENABLED)
++#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WEB_ENABLED) || defined(WASMCART_ENABLED)
+ 	// Not supported.
+ #elif defined(__APPLE__)
+ 	String file = fix_path(p_file);
+@@ -581,7 +581,7 @@ Error FileAccessUnix::_remove_extended_attribute(const String &p_file, const Str
+ 
+ PackedStringArray FileAccessUnix::_get_extended_attributes_list(const String &p_file) {
+ 	PackedStringArray ret;
+-#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WEB_ENABLED)
++#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WEB_ENABLED) || defined(WASMCART_ENABLED)
+ 	// Not supported.
+ #elif defined(__APPLE__)
+ 	String file = fix_path(p_file);
+diff --git a/drivers/unix/os_unix.cpp b/drivers/unix/os_unix.cpp
+index 86af7ba..95b3001 100644
+--- a/drivers/unix/os_unix.cpp
++++ b/drivers/unix/os_unix.cpp
+@@ -108,7 +108,7 @@ static void _setup_clock() {
+ 	_clock_start = mach_absolute_time() * _clock_scale;
+ }
+ #else
+-#if defined(CLOCK_MONOTONIC_RAW) && !defined(WEB_ENABLED) // This is a better clock on Linux.
++#if defined(CLOCK_MONOTONIC_RAW) && !defined(WEB_ENABLED) && !defined(WASMCART_ENABLED) // This is a better clock on Linux.
+ #define GODOT_CLOCK CLOCK_MONOTONIC_RAW
+ #else
+ #define GODOT_CLOCK CLOCK_MONOTONIC

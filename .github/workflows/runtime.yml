@@ -1,0 +1,34 @@
+name: Build standalone Godot
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up Emscripten and SCons
+        run: |
+          pipx install scons
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.18
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.18
+      - name: Build and test
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          JOBS=4 bash build.sh
+          node tests/runtime.mjs
+          cp godot/bin/godot.wasmcart.template_release.wasm32.nothreads.wasm godot.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-wasmcart
+          path: |
+            godot.wasm
+            LICENSE
+            godot/LICENSE.txt
+            godot/COPYRIGHT.txt
+            addons/wasmcart/prompt.gd

@@ -11,8 +11,9 @@
 #include "godot_js.h"
 
 #include "core/input/input.h"
+#include "core/os/main_loop.h"
 #include "drivers/unix/os_unix.h"
-#include "servers/audio_server.h"
+#include "servers/audio/audio_server.h"
 
 class OS_Wasmcart : public OS_Unix {
 	MainLoop *main_loop = nullptr;
@@ -48,8 +49,9 @@ public:
 	Error shell_open(const String &p_uri) override;
 	String get_name() const override;
 
+	Error get_entropy(uint8_t *r_buffer, int p_bytes) override;
 	uint64_t get_ticks_usec() const override;
-	void add_frame_delay(bool p_can_draw) override {}
+	void add_frame_delay(bool p_can_draw, bool p_wake_for_events) override {}
 
 	void vibrate_handheld(int p_duration_ms, float p_amplitude) override {}
 

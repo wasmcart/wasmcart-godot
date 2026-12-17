@@ -5,6 +5,7 @@
 /**************************************************************************/
 
 #include "os_wasmcart.h"
+#include <wasi/api.h>
 
 #include "display_server_wasmcart.h"
 
@@ -180,4 +181,9 @@ OS_Wasmcart::OS_Wasmcart() {
 	Vector<Logger *> loggers;
 	loggers.push_back(memnew(StdLogger));
 	_set_logger(memnew(CompositeLogger(loggers)));
+}
+
+
+Error OS_Wasmcart::get_entropy(uint8_t *r_buffer, int p_bytes) {
+	return __wasi_random_get(r_buffer, p_bytes) == 0 ? OK : FAILED;
 }

@@ -46,8 +46,10 @@ def get_flags():
         "target": "template_release",
         "builtin_pcre2_with_jit": False,
         "vulkan": False,
+        "rendering_device": False,
         "module_raycast_enabled": False,
         "module_text_server_adv_enabled": False,
+        "module_text_server_fb_enabled": True,
         "module_mono_enabled": False,
         "optimize": "size",
         "threads": False,  # No pthreads in standalone WASM
@@ -111,7 +113,6 @@ def configure(env: "SConsEnvironment"):
 
     # Platform defines — we keep UNIX_ENABLED for OS_Unix base class
     env.Append(CPPDEFINES=["WASMCART_ENABLED", "UNIX_ENABLED", "UNIX_SOCKET_UNAVAILABLE",
-                            "MBEDTLS_NO_PLATFORM_ENTROPY", "MBEDTLS_ENTROPY_HARDWARE_ALT",
                             "UNIX_GET_ENTROPY"])
 
     # Enable GLES3 Compatibility renderer
@@ -138,7 +139,6 @@ def configure(env: "SConsEnvironment"):
     env.Append(CCFLAGS=["-fwasm-exceptions"])
 
     # WebGL ABI: emscripten provides GLES2/3 headers and resolves GL symbols
-    env.Append(CCFLAGS=["-sUSE_WEBGL2=1"])
     env.Append(LINKFLAGS=["-sUSE_WEBGL2=1"])
 
     # Allow increasing memory buffer size during runtime.

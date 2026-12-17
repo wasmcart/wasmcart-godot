@@ -5,6 +5,7 @@
 /**************************************************************************/
 
 #include "display_server_wasmcart.h"
+#include "servers/display/native_menu.h"
 
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
@@ -80,7 +81,7 @@ Vector<String> DisplayServerWasmcart::get_rendering_drivers_func() {
 	return drivers;
 }
 
-DisplayServer *DisplayServerWasmcart::create_func(const String &p_rendering_driver, WindowMode p_window_mode, VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, Context p_context, int64_t p_parent_window, Error &r_error) {
+DisplayServer *DisplayServerWasmcart::create_func(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_window_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
 	return memnew(DisplayServerWasmcart(p_rendering_driver, p_window_mode, p_vsync_mode, p_flags, p_position, p_resolution, p_screen, p_context, p_parent_window, r_error));
 }
 
@@ -90,7 +91,7 @@ void DisplayServerWasmcart::register_wasmcart_driver() {
 
 // Constructor / Destructor
 
-DisplayServerWasmcart::DisplayServerWasmcart(const String &p_rendering_driver, WindowMode p_window_mode, VSyncMode p_vsync_mode, uint32_t p_flags, const Point2i *p_position, const Size2i &p_resolution, int p_screen, Context p_context, int64_t p_parent_window, Error &r_error) {
+DisplayServerWasmcart::DisplayServerWasmcart(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_window_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Point2i *p_position, const Size2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
 	r_error = OK;
 
 	// Use the resolution Godot calculated from project.godot or --resolution flag
@@ -125,11 +126,11 @@ DisplayServerWasmcart *DisplayServerWasmcart::get_singleton() {
 	return static_cast<DisplayServerWasmcart *>(DisplayServer::get_singleton());
 }
 
-// Feature support
+// DisplayServerEnums::Feature support
 
-bool DisplayServerWasmcart::has_feature(Feature p_feature) const {
+bool DisplayServerWasmcart::has_feature(DisplayServerEnums::Feature p_feature) const {
 	switch (p_feature) {
-		case FEATURE_SWAP_BUFFERS:
+		case DisplayServerEnums::FEATURE_SWAP_BUFFERS:
 			return true;
 		default:
 			return false;
@@ -152,64 +153,64 @@ Rect2i DisplayServerWasmcart::screen_get_usable_rect(int p_screen) const {
 
 // Window
 
-Vector<DisplayServer::WindowID> DisplayServerWasmcart::get_window_list() const {
-	Vector<WindowID> list;
-	list.push_back(MAIN_WINDOW_ID);
+Vector<DisplayServerEnums::WindowID> DisplayServerWasmcart::get_window_list() const {
+	Vector<DisplayServerEnums::WindowID> list;
+	list.push_back(DisplayServerEnums::MAIN_WINDOW_ID);
 	return list;
 }
 
-void DisplayServerWasmcart::window_attach_instance_id(ObjectID p_instance, WindowID p_window) {
+void DisplayServerWasmcart::window_attach_instance_id(ObjectID p_instance, DisplayServerEnums::WindowID p_window) {
 	window_attached_instance_id = p_instance;
 }
 
-ObjectID DisplayServerWasmcart::window_get_attached_instance_id(WindowID p_window) const {
+ObjectID DisplayServerWasmcart::window_get_attached_instance_id(DisplayServerEnums::WindowID p_window) const {
 	return window_attached_instance_id;
 }
 
-void DisplayServerWasmcart::window_set_rect_changed_callback(const Callable &p_callable, WindowID p_window) {
+void DisplayServerWasmcart::window_set_rect_changed_callback(const Callable &p_callable, DisplayServerEnums::WindowID p_window) {
 	rect_changed_callback = p_callable;
 }
 
-void DisplayServerWasmcart::window_set_window_event_callback(const Callable &p_callable, WindowID p_window) {
+void DisplayServerWasmcart::window_set_window_event_callback(const Callable &p_callable, DisplayServerEnums::WindowID p_window) {
 	window_event_callback = p_callable;
 }
 
-void DisplayServerWasmcart::window_set_input_event_callback(const Callable &p_callable, WindowID p_window) {
+void DisplayServerWasmcart::window_set_input_event_callback(const Callable &p_callable, DisplayServerEnums::WindowID p_window) {
 	input_event_callback = p_callable;
 }
 
-void DisplayServerWasmcart::window_set_input_text_callback(const Callable &p_callable, WindowID p_window) {
+void DisplayServerWasmcart::window_set_input_text_callback(const Callable &p_callable, DisplayServerEnums::WindowID p_window) {
 	input_text_callback = p_callable;
 }
 
-void DisplayServerWasmcart::window_set_drop_files_callback(const Callable &p_callable, WindowID p_window) {
+void DisplayServerWasmcart::window_set_drop_files_callback(const Callable &p_callable, DisplayServerEnums::WindowID p_window) {
 	drop_files_callback = p_callable;
 }
 
-Size2i DisplayServerWasmcart::window_get_max_size(WindowID p_window) const {
+Size2i DisplayServerWasmcart::window_get_max_size(DisplayServerEnums::WindowID p_window) const {
 	return Size2i(wc_screen_w, wc_screen_h);
 }
 
-void DisplayServerWasmcart::window_set_size(const Size2i p_size, WindowID p_window) {
+void DisplayServerWasmcart::window_set_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
 	if (p_size.x > 0 && p_size.y > 0) {
 		wc_screen_w = p_size.x;
 		wc_screen_h = p_size.y;
 	}
 }
 
-Size2i DisplayServerWasmcart::window_get_size(WindowID p_window) const {
+Size2i DisplayServerWasmcart::window_get_size(DisplayServerEnums::WindowID p_window) const {
 	return Size2i(wc_screen_w, wc_screen_h);
 }
 
-Size2i DisplayServerWasmcart::window_get_size_with_decorations(WindowID p_window) const {
+Size2i DisplayServerWasmcart::window_get_size_with_decorations(DisplayServerEnums::WindowID p_window) const {
 	return window_get_size(p_window);
 }
 
-void DisplayServerWasmcart::window_set_mode(WindowMode p_mode, WindowID p_window) {
+void DisplayServerWasmcart::window_set_mode(DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::WindowID p_window) {
 	window_mode = p_mode;
 }
 
-DisplayServer::WindowMode DisplayServerWasmcart::window_get_mode(WindowID p_window) const {
+DisplayServerEnums::WindowMode DisplayServerWasmcart::window_get_mode(DisplayServerEnums::WindowID p_window) const {
 	return window_mode;
 }
 

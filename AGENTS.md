@@ -1,6 +1,6 @@
 # Making a Godot cart: notes for agents
 
-For an agent building a Godot 4.4 game as a wasmcart cart (`.wasc`). Copy this
+For an agent building a Godot 4.8 game as a wasmcart cart (`.wasc`). Copy this
 file into your game's project so it travels with the game. Adapted from the
 language-neutral guide,
 [wasmcart docs/AGENTS-cart.md](https://github.com/wasmcart/wasmcart/blob/main/docs/AGENTS-cart.md).
@@ -18,7 +18,7 @@ game's `game.pck` as its one asset.
 # 0. once: build the runtime (needs emcc and scons on PATH, see the README)
 bash build.sh    # -> godot/bin/godot.wasmcart.template_release.wasm32.nothreads.wasm
 
-# 1. build the .pck: export it from the Godot 4.4 editor, or with make_pck.mjs
+# 1. build the .pck: export it from the Godot 4.8 editor, or with make_pck.mjs
 #    from https://github.com/wasmcart/wasmcart-godot-examples (no editor needed
 #    for a project whose assets are already imported)
 mkdir -p assets
@@ -40,6 +40,13 @@ npx wasmcart check my-game.wasc
 npx wasmcart my-game.wasc                                # window, audio, gamepad
 npx wasmcart my-game.wasc --frames 300 --shot out.png    # headless: 300 frames, then a PNG
 ```
+
+## Optional controller prompts
+
+For new face-button hints, consider `addons/wasmcart/prompt.gd`. Set
+`action`, `player` and `caption` before adding it to the HUD and use its
+`is_pressed()` for host remaps. See the README and Hello Godot. Preserve
+existing UI and input unless the project opts in.
 
 ## Godot specifics
 

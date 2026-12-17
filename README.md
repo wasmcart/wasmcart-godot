@@ -1,12 +1,11 @@
-# godot-wasmcart
+# wasmcart-godot
 
 **Write games in GDScript. Ship them as wasmcart cartridges.**
 
 The [Godot 4](https://godotengine.org) engine compiled to standalone
 WebAssembly as a [wasmcart](https://github.com/wasmcart/wasmcart) runtime.
 One `godot.wasm` is built once; any Godot game becomes a cart by packing its
-`.pck` export beside it. The same `.wasc` runs on every wasmcart host — Node,
-browsers, RetroArch, native players, and ARM handhelds.
+`.pck` export beside it. Use a wasmcart host with GLES3 and the ABI v4 action imports.
 
 This is Godot without a browser. Godot's own web export needs a DOM, a WebGL
 canvas, AudioWorklet and JS glue; this is standalone WASM with none of that,
@@ -18,29 +17,29 @@ npx wasmcart roboblast.wasc
 
 ## What works
 
-Five example carts render and play, all rebuilt against Godot 4.4-stable:
+Five example carts render and play, all rebuilt against Godot 4.8-stable:
 
 | Cart | Resolution | What it is |
 |---|---|---|
 | `roboblast` | 1920x1080 | a 3D action game: character controller, enemies, terrain |
 | `kenney_platformer` | 1280x720 | 3D platformer with Kenney art |
 | `shiny_orbits` | 640x480 | 3D scene: reflective floor, lit geometry, particles |
-| `warlords` | 640x360 | four-player 2D arcade game |
-| `hello_godot` | 640x480 | the minimal cart |
+| `warring_lords` | 640x360 | four-player 3D arcade game |
+| `hello_godot` | 640x480 | hold the indicated button to boost |
 
 Rendering goes through Godot's **GLES3 Compatibility** renderer, whose GL
 calls become WASM imports the host satisfies — so draw calls reach the real
 GPU rather than a software rasterizer.
 
 The examples live in
-[godot-wasmcart-examples](https://github.com/wasmcart/godot-wasmcart-examples).
+[wasmcart-godot-examples](https://github.com/wasmcart/wasmcart-godot-examples).
 
 ## Making a game
 
 You need the Godot editor to author and export a `.pck`, but nothing else:
-no Emscripten, no C++ toolchain, no engine build. The runtime is prebuilt.
+no Emscripten, no C++ toolchain, no engine build. Download [godot.wasm](https://github.com/wasmcart/wasmcart-godot/releases/latest/download/godot.wasm) and keep the accompanying licenses with your distribution.
 
-1. Build your game in Godot 4.4, setting **Rendering > Renderer** to
+1. Build your game in Godot 4.8, setting **Rendering > Renderer** to
    **Compatibility** (GLES3). Forward+ and Mobile use Vulkan, which a cart
    has no path to.
 2. Export a `.pck` (or use `make_pck.mjs` from the examples repo, which
@@ -68,7 +67,47 @@ an agent making a cart: copy it into your game's project.
 Declare `--width`/`--height` to match your project's viewport size. A host
 sizes its window and GL context *before* the cart runs, so without the
 declaration the runtime falls back to 640x480 no matter what the project
-asks for. Needs wasmcart 0.10.2 or newer.
+asks for. Use a current wasmcart host with the ABI v4 action imports.
+
+## Optional controller prompts
+
+Existing games can keep their own labels and Godot input code. The runtime
+leaves UI strings alone. For prompts that follow host remaps, copy
+[`addons/wasmcart/prompt.gd`](addons/wasmcart/prompt.gd) into your project
+and bind an Input Map action such as `jump` to one face button.
+
+```gdscript
+var jump := preload("res://addons/wasmcart/prompt.gd").new()
+
+func _ready() -> void:
+    jump.action = "jump"
+    jump.caption = tr("Jump")
+    jump.player = 0
+    $HUD.add_child(jump)
+
+func _physics_process(_delta: float) -> void:
+    if jump.is_pressed() and is_on_floor():
+        velocity.y = -400.0
+```
+
+This example assumes a CharacterBody2D with a HUD child. Use the same
+component to read the held action and display it. Godot's raw `Input`
+continues to read the original pad mapping. The component uses the first
+matching face binding at setup. Set the player and action before adding it.
+
+The four dots show the physical button position. The helper uses a host
+label for a key or another control, hides unbound prompts and falls back
+to the Input Map position when the host has no answer or in the stock
+editor. It refreshes on host input revision changes. See
+[Hello Godot](https://github.com/wasmcart/wasmcart-godot-examples/tree/main/hello_godot)
+for a working example.
+
+Custom interfaces can get `Engine.get_singleton("WasmCartInput")` after
+checking `Engine.has_singleton("WasmCartInput")`. Call
+`add_face_action(name, button)` once per action to get an ID (negative on
+refusal). Use `pressed(player, id)`, `origin(player, id)` (known, label,
+packed glyph), `device(player)` and `revision()`. Player indices start at
+zero. The singleton only declares a host action set on first use.
 
 ## Building the runtime
 
@@ -80,10 +119,15 @@ pipx install scons                    # or pip install --user scons
 bash build.sh
 ```
 
-That fetches Godot 4.4-stable into `godot/` (gitignored), overlays
-`platform/wasmcart/`, applies `patches/godot-4.4-wasmcart.patch`, and
-compiles. Roughly 6 minutes on 24 cores. Rerunning is safe — the patch step
-detects that it is already applied.
+That fetches Godot 4.8-stable into `godot/` (gitignored), overlays
+`platform/wasmcart/`, applies `patches/godot-4.8-wasmcart.patch`, and
+compiles with eight jobs by default. Set `JOBS` to change that. The release
+uses Emscripten 4.0.18. If you still have a 4.4 checkout, use a fresh
+directory with `GODOT_SRC=/path/to/godot48 bash build.sh`. The build enables
+path overrides so Godot can open the embedded pack through `--main-pack`.
+
+Run `node tests/runtime.mjs` for the ABI check and
+`godot --headless --script tests/prompt.gd` with the 4.8 editor for prompt tests.
 
 ## How the port is organised
 
@@ -93,18 +137,19 @@ repo owns is the part that makes Godot a cart:
 | Path | What it is |
 |---|---|
 | `platform/wasmcart/` | the platform port: OS layer, display server, audio driver, `wc_*` ABI entry points, and a read-only memfs the `.pck` is mounted into |
-| `patches/godot-4.4-wasmcart.patch` | 16 changed lines across 7 upstream files, all guarded by `WASMCART_ENABLED` |
+| `patches/godot-4.8-wasmcart.patch` | GLES3 and Unix changes across four upstream files, all guarded by `WASMCART_ENABLED` |
 | `build.sh` | fetch, overlay, patch, compile |
 | `PLAN.md` | the original design notes |
 
-The patch is deliberately tiny: a couple of GLES3 fixes (an EGL pbuffer
-config that does not support `GL_RGB10_A2`, shader caching that a read-only
-filesystem cannot do), and some includes. Everything else is confined to the
-platform directory, the same way Godot's own platform ports are.
+The patch uses RGBA8 render targets, expands luminance textures for hosts
+without channel swizzles, disables disk shader caching and handles the Unix
+clock and file attributes. The platform directory contains the rest of the
+port. The fallback text server supports basic text rendering. Projects that
+depend on complex script shaping should test their fonts and locales.
 
 ## ABI
 
-The runtime exports `wc_get_info`, `wc_init` and `wc_render`, and reports
+The runtime exports `wc_get_info`, `wc_init`, `wc_render`, `wc_alloc` and `wc_free`, and reports
 **ABI v4** with `gpu_api = 1`. The `.pck` is loaded through `wc_load_asset`
 and mounted at `/game.pck` in an in-memory filesystem, so the engine's
 resource loader works unchanged without any host filesystem access.
@@ -120,3 +165,14 @@ to 0..1 for `JoyAxis::TRIGGER_LEFT/RIGHT`. Pointer and keyboard remain opt-out.
 The port in `platform/` and `patches/` is MIT, matching wasmcart. Godot
 itself is MIT, © Juan Linietsky, Ariel Manzur and contributors — see
 `godot/LICENSE.txt` after a build.
+
+## Release checks
+
+The manual **Build standalone Godot** workflow produces a clean runtime
+artifact. To check the embedded project path with a sibling examples
+checkout, run the following before testing real frames on a GPU.
+
+```bash
+node ../wasmcart-godot-examples/hello_godot/make_pck.mjs /tmp/hello.pck
+node tests/startup.mjs godot/bin/godot.wasmcart.template_release.wasm32.nothreads.wasm /tmp/hello.pck
+```

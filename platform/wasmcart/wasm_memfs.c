@@ -428,10 +428,11 @@ __wasi_errno_t __wasi_fd_write(__wasi_fd_t fd, const __wasi_ciovec_t *iovs, size
 
 /* getcwd — return a fixed working directory */
 char *getcwd(char *buf, size_t size) {
-	const char *cwd = "/";
 	if (!buf) {
 		/* POSIX says malloc a buffer if buf is NULL */
-		buf = (char *)malloc(size > 0 ? size : 2);
+		if (!size) size = 2;
+		if (size < 2) { errno = ERANGE; return NULL; }
+		buf = (char *)malloc(size);
 		if (!buf) return NULL;
 	}
 	if (size < 2) {
@@ -559,7 +560,7 @@ ssize_t write(int fd, const void *buf, size_t count) {
 	iov.buf = (const uint8_t *)buf;
 	iov.buf_len = count;
 	__wasi_size_t nwritten = 0;
-	__wasi_fd_write(fd, &iov, 1, &nwritten);
+	if (__wasi_fd_write(fd, &iov, 1, &nwritten) != 0) { errno = EIO; return -1; }
 	return (ssize_t)nwritten;
 }
 
@@ -619,55 +620,4 @@ void abort(void) {
 	printf("[memfs] abort() called!\n");
 	/* Trigger a WASM unreachable trap so the host sees it */
 	__builtin_trap();
-}
-
-/* ---- Entropy source for mbedTLS ---- */
-/* WASM has no /dev/urandom or getrandom(). We define MBEDTLS_NO_PLATFORM_ENTROPY
- * and MBEDTLS_ENTROPY_HARDWARE_ALT in detect.py, so mbedTLS calls
- * mbedtls_hardware_poll() instead of trying /dev/urandom. */
-
-#ifdef __wasm__
-#include <wasi/api.h>
-#endif
-
-static uint64_t _entropy_state = 0;
-
-static uint64_t _xorshift64(uint64_t *state) {
-	uint64_t x = *state;
-	x ^= x << 13;
-	x ^= x >> 7;
-	x ^= x << 17;
-	*state = x;
-	return x;
-}
-
-static void _entropy_seed(void) {
-	if (_entropy_state == 0) {
-#ifdef __wasm__
-		__wasi_timestamp_t ts = 0;
-		__wasi_clock_time_get(__WASI_CLOCKID_MONOTONIC, 1, &ts);
-		_entropy_state = (uint64_t)ts;
-#endif
-		if (_entropy_state == 0) _entropy_state = 0xDEADBEEFCAFE1234ULL;
-		for (int i = 0; i < 10; i++) _xorshift64(&_entropy_state);
-	}
-}
-
-/* mbedTLS ENTROPY_HARDWARE_ALT callback */
-int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len, size_t *olen) {
-	_entropy_seed();
-	for (size_t i = 0; i < len;) {
-		uint64_t r = _xorshift64(&_entropy_state);
-		size_t chunk = (len - i) < 8 ? (len - i) : 8;
-		memcpy(output + i, &r, chunk);
-		i += chunk;
-	}
-	if (olen) *olen = len;
-	return 0;
-}
-
-/* Also provide getentropy for anything else that needs it */
-int getentropy(void *buffer, size_t length) {
-	size_t olen;
-	return mbedtls_hardware_poll(NULL, (unsigned char *)buffer, length, &olen);
 }

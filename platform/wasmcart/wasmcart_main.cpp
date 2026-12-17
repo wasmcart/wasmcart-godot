@@ -7,6 +7,7 @@
 
 #include "os_wasmcart.h"
 #include "display_server_wasmcart.h"
+#include "wasmcart_input.h"
 
 #include "core/config/engine.h"
 #include "core/io/resource_loader.h"
@@ -245,7 +246,12 @@ static void godot_init(void) {
 
 	ResourceLoader::set_abort_on_missing_resources(false);
 
-	Main::start();
+	GDREGISTER_CLASS(WasmCartInput);
+	Engine::get_singleton()->add_singleton(Engine::Singleton("WasmCartInput", memnew(WasmCartInput)));
+	if (Main::start() != EXIT_SUCCESS || !os->get_main_loop()) {
+		fprintf(stderr, "[wasmcart] Godot failed to start the project\n");
+		return;
+	}
 	os->get_main_loop()->initialize();
 	engine_started = true;
 
@@ -274,4 +280,25 @@ extern "C" void wc_render(void) {
 
 	// Pump audio
 	os->get_audio_driver()->pump_audio((float)time_info.delta_ms);
+}
+
+// The host stores GL strings and buffer mappings in cart-owned memory.
+// Use the same alignment and overflow contract as wasmcart.h.
+extern "C" {
+__attribute__((export_name("wc_alloc")))
+void *wc_alloc(size_t p_size, size_t p_align) {
+	if (p_align < sizeof(void *)) {
+		p_align = sizeof(void *);
+	}
+	if ((p_align & (p_align - 1)) || p_size > SIZE_MAX - p_align) {
+		return nullptr;
+	}
+	size_t rounded = p_size ? (p_size + p_align - 1) & ~(p_align - 1) : p_align;
+	return aligned_alloc(p_align, rounded);
+}
+
+__attribute__((export_name("wc_free")))
+void wc_free(void *p_ptr) {
+	free(p_ptr);
+}
 }

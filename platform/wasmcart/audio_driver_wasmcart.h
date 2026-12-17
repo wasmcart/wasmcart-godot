@@ -7,7 +7,7 @@
 #ifndef AUDIO_DRIVER_WASMCART_H
 #define AUDIO_DRIVER_WASMCART_H
 
-#include "servers/audio_server.h"
+#include "servers/audio/audio_driver.h"
 
 // Shared with wasmcart_main.cpp
 extern float *wc_audio_ring_ptr;
