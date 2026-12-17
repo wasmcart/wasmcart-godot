@@ -27,9 +27,17 @@ Five example carts render and play, all rebuilt against Godot 4.8-stable:
 | `warring_lords` | 640x360 | four-player 3D arcade game |
 | `hello_godot` | 640x480 | hold the indicated button to boost |
 
-Rendering goes through Godot's **GLES3 Compatibility** renderer, whose GL
-calls become WASM imports the host satisfies — so draw calls reach the real
-GPU rather than a software rasterizer.
+## Renderer and WebGPU support
+
+The v0.3.0 runtime uses Godot’s **Compatibility** renderer
+(GLES3 on native hosts, WebGL 2 in browsers). **WebGPU rendering is
+unavailable in this release.** A host that supports both APIs runs these
+carts through GL. A WebGPU-only host cannot run them.
+
+The [runtime](https://github.com/wasmcart/wasmcart-godot/blob/v0.3.0/platform/wasmcart/wasmcart_main.cpp)
+requests `opengl3` and reports `gpu_api = 1`. A WebGPU cart would need
+a renderer that calls wasmcart’s WebGPU imports and reports `gpu_api = 2`.
+Changing a launcher setting or repacking the same runtime cannot switch APIs.
 
 The examples live in
 [wasmcart-godot-examples](https://github.com/wasmcart/wasmcart-godot-examples).

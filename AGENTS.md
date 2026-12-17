@@ -50,9 +50,11 @@ existing UI and input unless the project opts in.
 
 ## Godot specifics
 
-- **Renderer: Compatibility (GLES3).** Forward+ and Mobile are Vulkan
-  renderers and a cart has no path to Vulkan. `make_pck.mjs --patch-renderer`
-  rewrites `project.godot` for you; in the editor it is Rendering > Renderer.
+- **Use Godot’s Compatibility renderer.** The v0.3.0 runtime uses GLES3
+  or WebGL 2 (`gpu_api = 1`). Test on the host’s GL path. WebGPU
+  (`gpu_api = 2`), Forward+ and Mobile are unavailable in this port.
+  Select Compatibility under Rendering > Renderer or use
+  `make_pck.mjs --patch-renderer`.
 - **The asset must be named `game.pck`.** The runtime loads it by that name
   and mounts it at `/game.pck`.
 - **`--width`/`--height` must match the project's viewport size.** The host
